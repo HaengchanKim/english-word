@@ -88,6 +88,54 @@ class WordRepository private constructor(context: Context) {
         save()
     }
 
+    /**
+     * 단어장 파일(JSON)을 가져옵니다.
+     * 형식: {"sets":[{"title":"Day 01","words":[{"en":"selfish","ko":"이기적인"}, ...]}, ...]}
+     * 같은 이름의 단어장이 이미 있으면 빠진 단어만 추가하고, 기존 학습 기록은 그대로 둡니다.
+     * 돌려주는 값: (새로 만든 단어장 수, 추가된 단어 수)
+     */
+    fun importJson(text: String): Pair<Int, Int> {
+        val arr = JSONObject(text).getJSONArray("sets")
+        val list = sets.toMutableList()
+        val now = System.currentTimeMillis()
+        var newSets = 0
+        var added = 0
+        for (i in 0 until arr.length()) {
+            val so = arr.getJSONObject(i)
+            val title = so.optString("title").trim()
+            if (title.isEmpty()) continue
+            val wArr = so.optJSONArray("words") ?: JSONArray()
+            val incoming = (0 until wArr.length())
+                .map { wArr.getJSONObject(it) }
+                .map { it.optString("en").trim() to it.optString("ko").trim() }
+                .filter { it.first.isNotEmpty() }
+                .distinctBy { it.first.lowercase() }
+            val idx = list.indexOfFirst { it.title == title }
+            if (idx >= 0) {
+                val s = list[idx]
+                val have = s.words.map { it.en.lowercase() }.toMutableSet()
+                val extra = incoming
+                    .filter { have.add(it.first.lowercase()) }
+                    .map { Word(UUID.randomUUID().toString(), it.first, it.second) }
+                if (extra.isNotEmpty()) {
+                    list[idx] = s.copy(words = s.words + extra)
+                    added += extra.size
+                }
+            } else {
+                // 파일 앞쪽 단어장(Day 01)이 목록 맨 위에 오도록 만든 시각을 조금씩 다르게 둡니다.
+                list += WordSet(
+                    UUID.randomUUID().toString(), title, now - i * 1000L,
+                    incoming.map { Word(UUID.randomUUID().toString(), it.first, it.second) },
+                )
+                newSets++
+                added += incoming.size
+            }
+        }
+        sets = list
+        save()
+        return newSets to added
+    }
+
     fun deleteSet(setId: String) {
         sets = sets.filterNot { it.id == setId }
         save()

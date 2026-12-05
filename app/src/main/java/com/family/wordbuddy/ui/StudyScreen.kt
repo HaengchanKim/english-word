@@ -334,8 +334,9 @@ private fun ChoiceQuestion(
 
 // ---------------- 철자 쓰기 ----------------
 
+// 철자 비교: 대소문자와 ~ [ ] 같은 기호는 무시합니다. (예: "keep on ~ing" 은 "keep on ing" 로 써도 정답)
 private fun normalize(s: String): String =
-    s.trim().lowercase().replace('’', '\'').replace(Regex("\\s+"), " ")
+    s.lowercase().replace('’', '\'').replace(Regex("[^a-z' ]"), " ").replace(Regex("\\s+"), " ").trim()
 
 private fun hintPattern(answer: String, shown: Int): String =
     answer.mapIndexed { i, c ->

@@ -1,5 +1,7 @@
 package com.family.wordbuddy.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,6 +51,21 @@ fun HomeScreen(
     val streak = repo.streak()
     val todayCount = repo.todayCount()
     val todayCorrect = repo.todayCorrect()
+
+    val appContext = LocalContext.current
+    var importMsg by remember { mutableStateOf<String?>(null) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            importMsg = try {
+                val text = appContext.contentResolver.openInputStream(uri)!!.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val (newSets, added) = repo.importJson(text)
+                if (added == 0) "새로 추가할 단어가 없어요. (이미 모두 들어 있어요)"
+                else "단어장 ${newSets}개를 새로 만들고, 단어 ${added}개를 추가했어요!"
+            } catch (e: Exception) {
+                "단어장 파일을 읽지 못했어요. 쑥쑥 영단어용 .json 파일인지 확인해 주세요."
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -96,6 +118,26 @@ fun HomeScreen(
         }
 
         item { BigButton("📸 사진으로 단어 추가", onImport) }
+
+        item {
+            OutlinedButton(
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Text("📂 단어장 파일 가져오기", fontSize = 17.sp)
+            }
+            importMsg?.let { m ->
+                Spacer(Modifier.height(8.dp))
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1)),
+                    modifier = Modifier.fillMaxWidth().clickable { importMsg = null },
+                ) {
+                    Text(m, Modifier.padding(12.dp), fontSize = 15.sp)
+                }
+            }
+        }
 
         if (dueCount > 0) {
             item {
