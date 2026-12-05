@@ -1,7 +1,12 @@
 package com.family.wordbuddy.ui
 
 import android.content.Context
+import android.content.Intent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -49,23 +54,89 @@ fun WordTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** 영어 발음 읽어주기 (폰에 있는 음성 엔진 사용) */
+/**
+ * 영어 발음 읽어주기.
+ * 폰의 기본 음성이 한국어이면 영어를 한국어 음성으로 읽어 버리므로,
+ * 미국 영어(en-US) 음성을 직접 골라서 씁니다. 구글 음성 엔진이 있으면 그것을 우선 사용합니다.
+ * 미국 영어 음성이 없으면 한국어 음성으로 대신 읽지 않고, 설치 안내를 띄웁니다.
+ */
 class Speaker(context: Context) : TextToSpeech.OnInitListener {
     private var ready = false
-    private val tts: TextToSpeech = TextToSpeech(context, this)
+
+    /** 미국 영어 음성을 찾지 못했을 때 true (홈 화면에 설치 안내 표시) */
+    var englishMissing by mutableStateOf(false)
+        private set
+
+    /** 지금 쓰는 음성 이름 (확인용) */
+    var voiceName by mutableStateOf("")
+        private set
+
+    private val tts: TextToSpeech = createTts(context)
+
+    private fun createTts(context: Context): TextToSpeech {
+        val engines = try {
+            context.packageManager
+                .queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
+                .map { it.serviceInfo.packageName }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        return if (GOOGLE_TTS in engines) TextToSpeech(context, this, GOOGLE_TTS) else TextToSpeech(context, this)
+    }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            tts.language = Locale.US
-            tts.setSpeechRate(0.85f)
-            ready = true
+        if (status != TextToSpeech.SUCCESS) {
+            englishMissing = true
+            return
         }
+        val voices: Set<Voice> = try {
+            tts.voices ?: emptySet()
+        } catch (e: Exception) {
+            emptySet()
+        }
+        val best = voices
+            .filter { v ->
+                v.locale.language == "en" && v.locale.country == "US" &&
+                    !v.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+            }
+            // 인터넷 없이 되는 음성을 먼저, 그다음 음질이 좋은 순서
+            .sortedWith(compareBy<Voice> { it.isNetworkConnectionRequired }.thenByDescending { it.quality })
+            .firstOrNull()
+
+        if (best != null && tts.setVoice(best) == TextToSpeech.SUCCESS) {
+            voiceName = best.name
+            ready = true
+        } else {
+            val r = tts.setLanguage(Locale.US)
+            ready = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
+            voiceName = if (ready) "en-US" else ""
+        }
+        tts.setSpeechRate(0.9f)
+        englishMissing = !ready
     }
 
     fun speak(text: String) {
         if (ready && text.isNotBlank()) {
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "word")
         }
+    }
+
+    /** 영어 음성 데이터 설치 화면 열기 */
+    fun openInstall(context: Context) {
+        try {
+            context.startActivity(
+                Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            try {
+                context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e2: Exception) {
+            }
+        }
+    }
+
+    companion object {
+        private const val GOOGLE_TTS = "com.google.android.tts"
     }
 
     fun shutdown() {

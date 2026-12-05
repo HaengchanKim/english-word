@@ -48,6 +48,7 @@ fun WordApp(repo: WordRepository, speaker: Speaker) {
                 when (screen) {
                     Screen.Home -> HomeScreen(
                         repo = repo,
+                        speaker = speaker,
                         onImport = { push(Screen.Import()) },
                         onOpenSet = { push(Screen.Detail(it)) },
                         onReview = { push(Screen.Detail(null)) },

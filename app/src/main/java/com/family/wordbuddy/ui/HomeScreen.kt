@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +34,7 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     repo: WordRepository,
+    speaker: Speaker,
     onImport: () -> Unit,
     onOpenSet: (String) -> Unit,
     onReview: () -> Unit,
@@ -70,6 +72,25 @@ fun HomeScreen(
                         )
                     }
                     Text(if (todayCount >= 30) "🏆" else if (todayCount > 0) "👍" else "💪", fontSize = 40.sp)
+                }
+            }
+        }
+
+        if (speaker.englishMissing) {
+            item {
+                val context = LocalContext.current
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEEEE)),
+                    modifier = Modifier.fillMaxWidth().clickable { speaker.openInstall(context) },
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("🔇 미국 영어 음성이 없어요", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "여기를 눌러 영어(미국) 음성 데이터를 설치해 주세요. 설치 후 앱을 다시 열면 원어민 발음으로 읽어 줘요.",
+                            fontSize = 15.sp,
+                        )
+                    }
                 }
             }
         }
