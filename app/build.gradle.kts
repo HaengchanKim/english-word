@@ -16,6 +16,11 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
+
+        // 실제 안드로이드 폰용(ARM)만 포함해서 설치 파일 크기를 줄입니다.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     // 빌드할 때마다 같은 키로 서명해야 폰에서 앱을 지우지 않고 업데이트할 수 있습니다.
