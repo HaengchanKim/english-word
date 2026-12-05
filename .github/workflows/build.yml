@@ -1,0 +1,60 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build APK
+        shell: bash
+        run: gradle assembleRelease --no-daemon 2>&1 | tee build.log
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk english-word.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: english-word-apk
+          path: english-word.apk
+
+      - name: Publish to Releases (phone download)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest english-word.apk \
+            --title "쑥쑥 영단어 최신 버전 (빌드 ${{ github.run_number }})" \
+            --notes "폰에서 english-word.apk 를 눌러 내려받은 뒤 설치하세요."
+
+      # 빌드가 실패하면 로그를 ci-log 브랜치에 남겨서 원인을 확인할 수 있게 합니다.
+      - name: Save failure log
+        if: failure()
+        run: |
+          cp build.log /tmp/build.log 2>/dev/null || echo "no build log" > /tmp/build.log
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git checkout --orphan ci-log
+          git rm -rf --cached . > /dev/null
+          cp /tmp/build.log ./build.log
+          git add build.log
+          git commit -m "build log #${{ github.run_number }}"
+          git push -f origin ci-log
